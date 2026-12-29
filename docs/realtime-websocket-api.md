@@ -81,6 +81,8 @@
 | `vad_min_silence_duration_ms` | int | 否 | `500` | 闭段最小静音时长 |
 | `enable_speaker` | bool | 否 | `true` | 是否启用说话人回写；启用时服务端自动执行注册声纹识别 |
 | `enable_align` | bool | 否 | `true` | 是否生成词级时间戳；`false` 时不执行对齐，也不返回 `words`。`SessionStarted.enable_align` 回显实际开关；服务端启用对齐但能力不可用时拒绝会话，不以空时间戳冒充已完成 |
+| `realtime_mode` | string/null | 否 | 服务默认 | 支持此扩展时，可选 `classic`（常规草稿）、`dual`（中英快速草稿）或 `cached`（增量草稿）。显式请求不可用的模式时返回 `4003` |
+| `smart_endpoint` | bool | 否 | 服务默认 | 是否启用智能断句；开启后可能在短停顿、换人或长句中提前闭段，不保证一个片段恰好一句话 |
 | `speaker_mode` | string/null | 否 | `cluster` | 说话人后端：`cluster`（最终与离线聚类对齐）或 `diart`（低延迟在线跟踪） |
 | `speaker_num` | int/null | 否 | 空 | 指定说话人数；为空使用自动估计 |
 | `group_ids` | string/array/null | 否 | `default` | 限定本次会话可匹配的声纹组 |
@@ -115,6 +117,8 @@
 | `vad_min_silence_duration_ms` | int | 否 | `500` | 闭段最小静音时长 |
 | `enable_speaker` | bool | 否 | `true` | 是否启用说话人回写；启用时自动执行注册声纹识别 |
 | `enable_align` | bool | 否 | `true` | 是否生成词级时间戳（同新式握手字段） |
+| `realtime_mode` | string | 否 | 服务默认 | `classic` / `dual` / `cached`，含义同新式握手 |
+| `smart_endpoint` | bool | 否 | 服务默认 | `true` / `false`，含义同新式握手 |
 | `speaker_mode` | string | 否 | `cluster` | `cluster` 或 `diart`；推荐新客户端通过 `StartSession` 设置 |
 | `speaker_num` | int | 否 | 空 | 指定说话人数 |
 | `group_ids` | string | 否 | `default` | 限定本次会话可匹配的声纹组 |
@@ -249,6 +253,8 @@ query 参数与新式握手的 `StartSession` 字段一一对应、语义相同�
 | `sample_rate` | int | 实际生效的采样率 |
 | `enable_speaker` | bool | 当前会话是否启用说话人回写 |
 | `enable_align` | bool | 当前会话是否实际启用对齐；业务要求词时间戳时，应核对此字段为 `true`，并确认后续 `words` 回填，不能只检查请求参数 |
+| `realtime_mode` | string | 实际生效的实时模式。旧服务可能不回显，缺失时不能假定已应用所选策略 |
+| `smart_endpoint` | bool | 是否实际开启智能断句。旧服务可能不回显 |
 | `speaker_mode` | string | 实际生效的说话人后端：`cluster` / `diart` |
 | `enable_speaker_recognition` | bool | 服务端计算的声纹识别状态；与 `enable_speaker` 联动，不是客户端配置项 |
 | `allowed_output_languages` | array | 实际生效的输出语种白名单；默认返回 `["zh","en"]` |
@@ -305,12 +311,13 @@ query 参数与新式握手的 `StartSession` 字段一一对应、语义相同�
 
 语义说明：
 
-- `source=streaming`：片段的初始或闭段文本。
+- `source=streaming`：片段的初始或闭段文本。草稿不是最终文字，尤其在 `dual` 模式下，闭段后整段文字、标点或语言都可能改变。按 `segment_id` 和 `revision` 整段替换，不要追加草稿。不同片段的更新可以交错，较早片段的最终结果不能清空较新片段的草稿。
 - `source=offline_asr`：文本修正。
 - `source=align_refine`：词级时间戳回填，不修改片段的公开起止范围。
 - `source=speaker_refine`：说话人字段修正。
 - `source=emotion_refine`：情绪字段补充或修正。
-- `speaker_is_final=true`：仅 Diart 在跟踪覆盖水位越过该段结尾后返回；覆盖水位前进会主动触发已就绪段的发送，不需要等待下一段 ASR 或流结束。即使说话人 ID 没有发生变化，也会发送一次完成消息。之后仍可能因其它字段收到更高 `revision`，但该段的 `speaker_id` 及注册声纹字段不会再改变。
+- `speaker_is_final=true`：仅 Diart 用于确认该段说话人及注册身份均已确定；之后仍可能收到时间戳等更高 `revision`，但该段的 `speaker_id` 及注册声纹字段不会再改变。说话人修订可能早于或晚于 `words`。
+- `speaker_state=stable` 仅说明匿名说话人已稳定。对未带 `speaker_is_final=true` 的单人段，`speaker_match_status=unknown` 可能是暂时结果。后续同一说话人匹配成功时，近期片段可能按原 `segment_id` 和更高 `revision` 回填身份。不能只凭相同的 `speaker_id` 在客户端自行改写其它段。正常结束时，以 `SessionCompleted` 前各段最新修订为准。
 - Cluster 会随着新音频继续全局重聚类，因此会话进行中不返回 `speaker_is_final`；流结束后以 `SessionCompleted` 前各段收到的最大 `revision` 为最终结果。
 - `is_final=true`：表示片段已闭合，但不表示后续不会再收到更高 `revision`（词级时间戳、离线精修、说话人回填仍可能到来），也不等价于说话人最终完成。
 - `words` 对应实际识别文本及音频，文本可能包含片段前后的语音上下文，因此词时间范围不保证完全包含在片段 `start_ms / end_ms` 内。客户端应保留真实词时间戳，不按片段界限裁剪；原片段时间范围不因对齐改变。
@@ -611,6 +618,7 @@ query 参数与新式握手的 `StartSession` 字段一一对应、语义相同�
 | `3005` | `ALIGNMENT_ERROR` | 指定片段对齐失败；转写文本仍可使用，但没有该次对齐时间戳 |
 | `4001` | `SESSION_ERROR` | 会话状态错误（如非法的 `StartSession`、要求的对齐能力不可用或输入积压超限） |
 | `4002` | `INVALID_CONTROL_COMMAND` | 非法控制指令 |
+| `4003` | `UNSUPPORTED_CONFIG` | 请求的会话配置不受支持，例如实时模式不可用；确认能力后重新建立连接 |
 | `4030` | `LICENSE_UNAUTHORIZED` | 未授权：license 缺失/无效/过期，实时会话被拒绝（握手后立即返回 `ErrorResponse` 并关闭连接） |
 | `5000` | `INTERNAL_SERVER_ERROR` | 服务端内部异常 |
 
