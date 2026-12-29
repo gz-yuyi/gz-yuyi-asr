@@ -81,7 +81,7 @@
 | `vad_min_silence_duration_ms` | int | 否 | `500` | 闭段最小静音时长 |
 | `enable_speaker` | bool | 否 | `true` | 是否启用说话人回写；启用时服务端自动执行注册声纹识别 |
 | `enable_align` | bool | 否 | `true` | 是否生成词级时间戳；`false` 时不执行对齐，也不返回 `words`。`SessionStarted.enable_align` 回显实际开关；服务端启用对齐但能力不可用时拒绝会话，不以空时间戳冒充已完成 |
-| `realtime_mode` | string/null | 否 | 服务默认 | 支持此扩展时，可选 `classic`（常规草稿）、`dual`（中英快速草稿）或 `cached`（增量草稿）。显式请求不可用的模式时返回 `4003` |
+| `realtime_mode` | string/null | 否 | 服务默认 | 支持此扩展时，默认 `cached`（增量草稿），可选 `dual`（中英快速草稿）。省略或传 `null` 时沿用服务配置。旧值 `classic` 按 `cached` 处理并回显 `cached`。请求未知或不可用的模式返回 `4003` |
 | `smart_endpoint` | bool | 否 | 服务默认 | 是否启用智能断句；开启后可能在短停顿、换人或长句中提前闭段，不保证一个片段恰好一句话 |
 | `speaker_mode` | string/null | 否 | `cluster` | 说话人后端：`cluster`（最终与离线聚类对齐）或 `diart`（低延迟在线跟踪） |
 | `speaker_num` | int/null | 否 | 空 | 指定说话人数；为空使用自动估计 |
@@ -117,7 +117,7 @@
 | `vad_min_silence_duration_ms` | int | 否 | `500` | 闭段最小静音时长 |
 | `enable_speaker` | bool | 否 | `true` | 是否启用说话人回写；启用时自动执行注册声纹识别 |
 | `enable_align` | bool | 否 | `true` | 是否生成词级时间戳（同新式握手字段） |
-| `realtime_mode` | string | 否 | 服务默认 | `classic` / `dual` / `cached`，含义同新式握手 |
+| `realtime_mode` | string | 否 | 服务默认 | `cached` / `dual`，含义及旧值兼容规则同新式握手 |
 | `smart_endpoint` | bool | 否 | 服务默认 | `true` / `false`，含义同新式握手 |
 | `speaker_mode` | string | 否 | `cluster` | `cluster` 或 `diart`；推荐新客户端通过 `StartSession` 设置 |
 | `speaker_num` | int | 否 | 空 | 指定说话人数 |
@@ -253,7 +253,7 @@ query 参数与新式握手的 `StartSession` 字段一一对应、语义相同�
 | `sample_rate` | int | 实际生效的采样率 |
 | `enable_speaker` | bool | 当前会话是否启用说话人回写 |
 | `enable_align` | bool | 当前会话是否实际启用对齐；业务要求词时间戳时，应核对此字段为 `true`，并确认后续 `words` 回填，不能只检查请求参数 |
-| `realtime_mode` | string | 实际生效的实时模式。旧服务可能不回显，缺失时不能假定已应用所选策略 |
+| `realtime_mode` | string | 实际生效的实时模式，取值为 `cached` 或 `dual`。旧服务可能不回显，缺失时不能假定已应用所选策略 |
 | `smart_endpoint` | bool | 是否实际开启智能断句。旧服务可能不回显 |
 | `speaker_mode` | string | 实际生效的说话人后端：`cluster` / `diart` |
 | `enable_speaker_recognition` | bool | 服务端计算的声纹识别状态；与 `enable_speaker` 联动，不是客户端配置项 |

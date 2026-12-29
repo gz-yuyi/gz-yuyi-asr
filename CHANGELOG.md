@@ -2,7 +2,7 @@
 
 ## [未发布]
 
-- 实时会话可选 `realtime_mode` 和 `smart_endpoint`，新增生效值回显及不支持配置的错误说明；明确中间文字按段替换、说话人和时间戳交错回写以及未确认声纹的历史修订规则。
+- 实时会话新增 `realtime_mode`（默认 `cached`，可选 `dual`）和 `smart_endpoint`，新增生效值回显及不支持配置的错误说明；明确中间文字按段替换、说话人和时间戳交错回写以及未确认声纹的历史修订规则。
 
 - 补齐声纹注册 `SourceType=0` 的 HTTP/HTTPS URL 音频支持，明确下载大小、超时、重定向约束及 `FailedOperation.ErrorDownFile` 错误语义。
 
